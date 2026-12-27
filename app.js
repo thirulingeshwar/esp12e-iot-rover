@@ -1,5 +1,5 @@
 /* ============================================================
-   ESP-12E 4WD IoT Rover — Live MQTT WebSocket Dashboard
+   ESP-12E 2WD IoT Rover — Live MQTT WebSocket Dashboard
    ============================================================ */
 (() => {
   "use strict";
@@ -15,26 +15,20 @@
   };
 
   const MOTOR_TABLE = {
-    forward:        { fl:  1, fr:  1, rl:  1, rr:  1 },
-    backward:       { fl: -1, fr: -1, rl: -1, rr: -1 },
-    left:           { fl: -1, fr:  1, rl: -1, rr:  1 },
-    right:          { fl:  1, fr: -1, rl:  1, rr: -1 },
-    forward_left:   { fl:  0, fr:  1, rl:  0, rr:  1 },
-    forward_right:  { fl:  1, fr:  0, rl:  1, rr:  0 },
-    backward_left:  { fl:  0, fr: -1, rl:  0, rr: -1 },
-    backward_right: { fl: -1, fr:  0, rl: -1, rr:  0 },
-    strafe_left:    { fl: -1, fr:  1, rl:  1, rr: -1 },
-    strafe_right:   { fl:  1, fr: -1, rl: -1, rr:  1 },
-    test_fl_fwd:    { fl:  1, fr:  0, rl:  0, rr:  0 },
-    test_fl_rev:    { fl: -1, fr:  0, rl:  0, rr:  0 },
-    test_fr_fwd:    { fl:  0, fr:  1, rl:  0, rr:  0 },
-    test_fr_rev:    { fl:  0, fr: -1, rl:  0, rr:  0 },
-    test_rl_fwd:    { fl:  0, fr:  0, rl:  1, rr:  0 },
-    test_rl_rev:    { fl:  0, fr:  0, rl: -1, rr:  0 },
-    test_rr_fwd:    { fl:  0, fr:  0, rl:  0, rr:  1 },
-    test_rr_rev:    { fl:  0, fr:  0, rl:  0, rr: -1 },
-    stop:           { fl:  0, fr:  0, rl:  0, rr:  0 },
-    estop:          { fl:  0, fr:  0, rl:  0, rr:  0 }
+    forward:        { l:  1, r:  1 },
+    backward:       { l: -1, r: -1 },
+    left:           { l: -1, r:  1 },
+    right:          { l:  1, r: -1 },
+    forward_left:   { l:  0, r:  1 },
+    forward_right:  { l:  1, r:  0 },
+    backward_left:  { l:  0, r: -1 },
+    backward_right: { l: -1, r:  0 },
+    test_l_fwd:     { l:  1, r:  0 },
+    test_l_rev:     { l: -1, r:  0 },
+    test_r_fwd:     { l:  0, r:  1 },
+    test_r_rev:     { l:  0, r: -1 },
+    stop:           { l:  0, r:  0 },
+    estop:          { l:  0, r:  0 }
   };
 
   const VECTOR_MAP = {
@@ -45,9 +39,7 @@
     forward_left:   [178, 170, 140, 130],
     forward_right:  [142, 170, 180, 130],
     backward_left:  [178, 130, 140, 170],
-    backward_right: [142, 130, 180, 170],
-    strafe_left:    [186, 150, 132, 150],
-    strafe_right:   [132, 150, 186, 150]
+    backward_right: [142, 130, 180, 170]
   };
 
   const KEY_TO_CMD = {
@@ -59,8 +51,6 @@
     arrowleft: "left",
     d: "right",
     arrowright: "right",
-    q: "strafe_left",
-    e: "strafe_right",
     " ": "stop"
   };
 
@@ -90,8 +80,8 @@
     state: "stop",
     mode: "hold",
     estop: false,
-    motors: { fl: 0, fr: 0, rl: 0, rr: 0 },
-    invert: { fl: false, fr: false, rl: false, rr: false },
+    motors: { l: 0, r: 0 },
+    invert: { l: false, r: false },
     failsafe_ms: 1500,
     telemetry_ms: 1000,
     cmd_count: 0,
@@ -256,13 +246,11 @@
 
   function updateWheelSVG(motors, stateName) {
     const pairs = [
-      ["fl", "wheel-fl", "arrow-fl"],
-      ["fr", "wheel-fr", "arrow-fr"],
-      ["rl", "wheel-rl", "arrow-rl"],
-      ["rr", "wheel-rr", "arrow-rr"]
+      ["l", "wheel-l", "arrow-l"],
+      ["r", "wheel-r", "arrow-r"]
     ];
     for (const [key, gId, arrowId] of pairs) {
-      const dir = Number(motors?.[key] || 0);
+      const dir = Number(motors?.[key] ?? 0);
       const g = $(gId);
       const a = $(arrowId);
       g.setAttribute("data-dir", String(dir));
@@ -349,10 +337,8 @@
 
     // Sync calibration inputs only when user is not actively typing inside them
     if (data.invert && document.activeElement?.closest(".switch-grid") === null) {
-      $("inv-fl").checked = Boolean(data.invert.fl);
-      $("inv-fr").checked = Boolean(data.invert.fr);
-      $("inv-rl").checked = Boolean(data.invert.rl);
-      $("inv-rr").checked = Boolean(data.invert.rr);
+      $("inv-l").checked = Boolean(data.invert.l);
+      $("inv-r").checked = Boolean(data.invert.r);
     }
 
     $("raw-json").textContent = JSON.stringify(data, null, 2);
@@ -552,11 +538,9 @@
       if (e < 0) return [0, 1];
       return [0, 0];
     };
-    const [d8, d7] = pair(motors.fl, inv.fl);
-    const [d6, d5] = pair(motors.fr, inv.fr);
-    const [d3, d2] = pair(motors.rl, inv.rl);
-    const [d1, d0] = pair(motors.rr, inv.rr);
-    return { D8: d8, D7: d7, D6: d6, D5: d5, D3: d3, D2: d2, D1: d1, D0: d0 };
+    const [d8, d7] = pair(motors.l, inv.l);
+    const [d6, d5] = pair(motors.r, inv.r);
+    return { D8: d8, D7: d7, D6: d6, D5: d5 };
   }
 
   function publishSimTelemetry() {
@@ -565,8 +549,9 @@
     const adc = Math.round(740 + Math.sin(uptime / 4) * 35 + (moving ? -28 : 0));
     applyTelemetry({
       online: true,
+      wheels: 2,
       id: config.roverId,
-      fw: "1.0.0-sim",
+      fw: "2.0.0-sim",
       state: simState.state,
       mode: simState.mode,
       estop: simState.estop,
@@ -577,7 +562,7 @@
       ip: "192.168.1.42",
       ssid: "DemoWiFi-2.4G",
       uptime_s: uptime,
-      heap: 39424 - Math.round((uptime % 10) * 64),
+      heap: 39824 - Math.round((uptime % 10) * 64),
       adc,
       failsafe_ms: simState.failsafe_ms,
       telemetry_ms: simState.telemetry_ms,
@@ -598,12 +583,12 @@
     if (cmd === "estop") {
       simState.estop = true;
       simState.state = "estop";
-      simState.motors = { fl: 0, fr: 0, rl: 0, rr: 0 };
+      simState.motors = { l: 0, r: 0 };
       addLog("EVT", "[warn] E-STOP activated (simulated)");
     } else if (cmd === "clear_estop" || cmd === "reset_estop") {
       simState.estop = false;
       simState.state = "stop";
-      simState.motors = { fl: 0, fr: 0, rl: 0, rr: 0 };
+      simState.motors = { l: 0, r: 0 };
       addLog("EVT", "[info] E-STOP cleared (simulated)");
     } else if (cmd === "ping" || cmd === "status") {
       // respond immediately
@@ -615,7 +600,7 @@
       if (duration > 0) {
         simPulseTimeout = setTimeout(() => {
           simState.state = "stop";
-          simState.motors = { fl: 0, fr: 0, rl: 0, rr: 0 };
+          simState.motors = { l: 0, r: 0 };
           addLog("EVT", "[info] Timed pulse finished (simulated)");
           publishSimTelemetry();
         }, duration);
@@ -625,10 +610,8 @@
   }
 
   function handleSimConfig(cfg) {
-    if ("invert_fl" in cfg) simState.invert.fl = Boolean(cfg.invert_fl);
-    if ("invert_fr" in cfg) simState.invert.fr = Boolean(cfg.invert_fr);
-    if ("invert_rl" in cfg) simState.invert.rl = Boolean(cfg.invert_rl);
-    if ("invert_rr" in cfg) simState.invert.rr = Boolean(cfg.invert_rr);
+    if ("invert_l" in cfg) simState.invert.l = Boolean(cfg.invert_l);
+    if ("invert_r" in cfg) simState.invert.r = Boolean(cfg.invert_r);
     if (cfg.failsafe_ms) simState.failsafe_ms = Number(cfg.failsafe_ms);
     if (cfg.telemetry_ms) {
       simState.telemetry_ms = Number(cfg.telemetry_ms);
@@ -637,7 +620,7 @@
     if (cfg.reboot) {
       simBootTime = Date.now();
       simState.state = "stop";
-      simState.motors = { fl: 0, fr: 0, rl: 0, rr: 0 };
+      simState.motors = { l: 0, r: 0 };
       addLog("EVT", "[warn] Simulated ESP-12E rebooted");
     }
     publishSimTelemetry();
@@ -887,10 +870,8 @@
     // Apply calibration config
     $("apply-config-btn").addEventListener("click", () => {
       sendConfig({
-        invert_fl: $("inv-fl").checked,
-        invert_fr: $("inv-fr").checked,
-        invert_rl: $("inv-rl").checked,
-        invert_rr: $("inv-rr").checked,
+        invert_l: $("inv-l").checked,
+        invert_r: $("inv-r").checked,
         failsafe_ms: Number($("cfg-failsafe").value) || 1500,
         telemetry_ms: Number($("cfg-telemetry").value) || 1000
       });

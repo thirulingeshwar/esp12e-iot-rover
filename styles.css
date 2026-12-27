@@ -527,6 +527,27 @@ kbd {
   stroke: var(--border-strong);
   stroke-width: 2;
 }
+.caster-ring {
+  fill: var(--bg-elev);
+  stroke: var(--border-strong);
+  stroke-width: 2.5;
+}
+.caster-core {
+  fill: var(--accent);
+  opacity: 0.75;
+}
+.free-pins-note {
+  margin: 4px 0 0;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.free-pins-note code {
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 1px 5px;
+  border-radius: 5px;
+  margin-left: 2px;
+}
 .driver-chip {
   fill: var(--bg-elev);
   stroke: var(--border-strong);

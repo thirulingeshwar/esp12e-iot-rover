@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
-  <meta name="description" content="Live IoT control dashboard for ESP-12E (NodeMCU) 4WD Rover with dual L293D motor drivers over MQTT WebSockets.">
-  <title>ESP-12E IoT Rover Control</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1017'/%3E%3Crect x='9' y='7' width='14' height='18' rx='4' fill='%2322d3ee'/%3E%3Crect x='4' y='8' width='4' height='6' rx='1.5' fill='%2394a3b8'/%3E%3Crect x='24' y='8' width='4' height='6' rx='1.5' fill='%2394a3b8'/%3E%3Crect x='4' y='18' width='4' height='6' rx='1.5' fill='%2394a3b8'/%3E%3Crect x='24' y='18' width='4' height='6' rx='1.5' fill='%2394a3b8'/%3E%3C/svg%3E">
+  <meta name="description" content="Live IoT control dashboard for ESP-12E (NodeMCU) 2WD Rover with single L293D motor driver over MQTT WebSockets.">
+  <title>ESP-12E 2WD IoT Rover Control</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1017'/%3E%3Crect x='9' y='7' width='14' height='18' rx='4' fill='%2322d3ee'/%3E%3Crect x='4' y='13' width='4' height='8' rx='1.5' fill='%2394a3b8'/%3E%3Crect x='24' y='13' width='4' height='8' rx='1.5' fill='%2394a3b8'/%3E%3Ccircle cx='16' cy='10' r='2' fill='%230b1017'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js" defer></script>
   <script src="app.js" defer></script>
@@ -17,17 +17,16 @@
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" width="22" height="22">
-            <rect x="9" y="6" width="14" height="20" rx="4" fill="currentColor" opacity="0.92"/>
-            <rect x="3" y="7" width="4.5" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
-            <rect x="24.5" y="7" width="4.5" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
-            <rect x="3" y="18" width="4.5" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
-            <rect x="24.5" y="18" width="4.5" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
-            <path d="M16 10l3.5 4h-2v5h-3v-5h-2L16 10z" fill="var(--bg)"/>
+            <rect x="9" y="6" width="14" height="20" rx="5" fill="currentColor" opacity="0.92"/>
+            <rect x="3" y="12" width="4.5" height="9" rx="1.5" fill="currentColor" opacity="0.6"/>
+            <rect x="24.5" y="12" width="4.5" height="9" rx="1.5" fill="currentColor" opacity="0.6"/>
+            <circle cx="16" cy="9.5" r="2" fill="var(--bg)"/>
+            <path d="M16 13l3.2 4h-1.8v4.5h-2.8V17h-1.8L16 13z" fill="var(--bg)"/>
           </svg>
         </span>
         <div>
-          <h1 class="brand-title">ESP-12E IoT Rover</h1>
-          <p class="brand-sub">Dual L293D · 4WD Live MQTT Control</p>
+          <h1 class="brand-title">ESP-12E 2WD Rover</h1>
+          <p class="brand-sub">Single L293D · 2-Wheel Live MQTT Control</p>
         </div>
       </div>
 
@@ -81,7 +80,7 @@
         <div class="card-head">
           <div>
             <h2>Direction Controller</h2>
-            <p class="card-note">Touch/hold buttons or use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows, <kbd>Q</kbd><kbd>E</kbd> strafe, <kbd>Space</kbd> stop.</p>
+            <p class="card-note">Touch/hold buttons or use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows, <kbd>Space</kbd> stop.</p>
           </div>
           <div class="segmented" role="group" aria-label="Drive mode">
             <button id="mode-hold-btn" type="button" class="seg-btn active" aria-pressed="true" title="Moves while pressed; auto-stops if signal drops">Hold</button>
@@ -135,19 +134,6 @@
           </button>
         </div>
 
-        <div class="strafe-row">
-          <button type="button" class="dir-btn dir-strafe" data-cmd="strafe_left" aria-label="Strafe Left (Mecanum wheels)">
-            <span class="arrow">⇐</span>
-            <span class="lbl">Strafe Left</span>
-            <kbd>Q</kbd>
-          </button>
-          <button type="button" class="dir-btn dir-strafe" data-cmd="strafe_right" aria-label="Strafe Right (Mecanum wheels)">
-            <span class="lbl">Strafe Right</span>
-            <span class="arrow">⇒</span>
-            <kbd>E</kbd>
-          </button>
-        </div>
-
         <div class="pulse-bar">
           <span class="pulse-label">Pulse duration:</span>
           <div class="chip-group" role="group" aria-label="Timed pulse duration">
@@ -175,7 +161,7 @@
         </div>
 
         <div class="rover-stage">
-          <svg id="rover-svg" viewBox="0 0 320 300" role="img" aria-label="Top-down view of the 4WD rover showing live motor directions">
+          <svg id="rover-svg" viewBox="0 0 320 300" role="img" aria-label="Top-down view of the 2WD rover showing live motor directions">
             <defs>
               <marker id="vec-arrow" markerWidth="10" markerHeight="10" refX="7" refY="5" orient="auto">
                 <path d="M0,1 L9,5 L0,9 Z" fill="var(--accent)"/>
@@ -187,55 +173,41 @@
             <text x="160" y="22" text-anchor="middle" class="svg-orient">FRONT</text>
             <text x="160" y="290" text-anchor="middle" class="svg-orient">BACK</text>
 
-            <!-- Axles -->
-            <line x1="86" y1="92" x2="234" y2="92" stroke="var(--border-strong)" stroke-width="6" stroke-linecap="round"/>
-            <line x1="86" y1="208" x2="234" y2="208" stroke="var(--border-strong)" stroke-width="6" stroke-linecap="round"/>
+            <!-- Main Drive Axle -->
+            <line x1="84" y1="168" x2="236" y2="168" stroke="var(--border-strong)" stroke-width="7" stroke-linecap="round"/>
 
-            <!-- Chassis -->
-            <rect x="104" y="54" width="112" height="192" rx="18" class="chassis-body"/>
-            <rect x="120" y="74" width="80" height="44" rx="8" class="driver-chip"/>
-            <text x="160" y="93" text-anchor="middle" class="svg-chip-title">L293D FRONT</text>
-            <text x="160" y="108" text-anchor="middle" class="svg-chip-sub">D8 · D7 · D6 · D5</text>
+            <!-- Chassis (2WD differential drive body) -->
+            <rect x="104" y="54" width="112" height="190" rx="28" class="chassis-body"/>
 
-            <rect x="120" y="182" width="80" height="44" rx="8" class="driver-chip"/>
-            <text x="160" y="201" text-anchor="middle" class="svg-chip-title">L293D BACK</text>
-            <text x="160" y="216" text-anchor="middle" class="svg-chip-sub">D3 · D2 · D1 · D0</text>
+            <!-- Front Caster Wheel -->
+            <circle cx="160" cy="84" r="15" class="caster-ring"/>
+            <circle cx="160" cy="84" r="6" class="caster-core"/>
+            <text x="160" y="114" text-anchor="middle" class="svg-chip-sub">CASTER</text>
+
+            <!-- Single L293D Driver Chip -->
+            <rect x="118" y="180" width="84" height="44" rx="8" class="driver-chip"/>
+            <text x="160" y="199" text-anchor="middle" class="svg-chip-title">L293D DRIVER</text>
+            <text x="160" y="214" text-anchor="middle" class="svg-chip-sub">D8 · D7 · D6 · D5</text>
 
             <!-- Motion vector overlay -->
             <g id="vector-group" opacity="0.2">
               <line id="vector-line" x1="160" y1="168" x2="160" y2="132" stroke="var(--accent)" stroke-width="5" stroke-linecap="round" marker-end="url(#vec-arrow)"/>
             </g>
 
-            <!-- Wheel FL -->
-            <g id="wheel-fl" class="wheel" data-dir="0">
-              <rect x="64" y="64" width="30" height="56" rx="8"/>
-              <text x="46" y="88" text-anchor="end" class="svg-wheel-label">FL</text>
-              <text x="46" y="103" text-anchor="end" class="svg-wheel-pin">D8/D7</text>
-              <text x="79" y="97" text-anchor="middle" class="svg-wheel-arrow" id="arrow-fl">·</text>
+            <!-- Left Drive Wheel -->
+            <g id="wheel-l" class="wheel" data-dir="0">
+              <rect x="60" y="132" width="34" height="72" rx="9"/>
+              <text x="46" y="164" text-anchor="end" class="svg-wheel-label">LEFT</text>
+              <text x="46" y="179" text-anchor="end" class="svg-wheel-pin">D8/D7</text>
+              <text x="77" y="174" text-anchor="middle" class="svg-wheel-arrow" id="arrow-l">·</text>
             </g>
 
-            <!-- Wheel FR -->
-            <g id="wheel-fr" class="wheel" data-dir="0">
-              <rect x="226" y="64" width="30" height="56" rx="8"/>
-              <text x="274" y="88" text-anchor="start" class="svg-wheel-label">FR</text>
-              <text x="274" y="103" text-anchor="start" class="svg-wheel-pin">D6/D5</text>
-              <text x="241" y="97" text-anchor="middle" class="svg-wheel-arrow" id="arrow-fr">·</text>
-            </g>
-
-            <!-- Wheel RL -->
-            <g id="wheel-rl" class="wheel" data-dir="0">
-              <rect x="64" y="180" width="30" height="56" rx="8"/>
-              <text x="46" y="204" text-anchor="end" class="svg-wheel-label">RL</text>
-              <text x="46" y="219" text-anchor="end" class="svg-wheel-pin">D3/D2</text>
-              <text x="79" y="213" text-anchor="middle" class="svg-wheel-arrow" id="arrow-rl">·</text>
-            </g>
-
-            <!-- Wheel RR -->
-            <g id="wheel-rr" class="wheel" data-dir="0">
-              <rect x="226" y="180" width="30" height="56" rx="8"/>
-              <text x="274" y="204" text-anchor="start" class="svg-wheel-label">RR</text>
-              <text x="274" y="219" text-anchor="start" class="svg-wheel-pin">D1/D0</text>
-              <text x="241" y="213" text-anchor="middle" class="svg-wheel-arrow" id="arrow-rr">·</text>
+            <!-- Right Drive Wheel -->
+            <g id="wheel-r" class="wheel" data-dir="0">
+              <rect x="226" y="132" width="34" height="72" rx="9"/>
+              <text x="274" y="164" text-anchor="start" class="svg-wheel-label">RIGHT</text>
+              <text x="274" y="179" text-anchor="start" class="svg-wheel-pin">D6/D5</text>
+              <text x="243" y="174" text-anchor="middle" class="svg-wheel-arrow" id="arrow-r">·</text>
             </g>
           </svg>
         </div>
@@ -271,23 +243,14 @@
         </div>
 
         <div class="pin-block">
-          <div class="pin-block-title">L293D — FRONT</div>
+          <div class="pin-block-title">L293D — 2WD MOTOR DRIVER</div>
           <div class="pin-grid">
-            <div class="pin-cell" data-pin="D8"><span class="pin-meta">IN1 · FL+</span><strong>D8 <small>GPIO15</small></strong><span class="pin-state">LOW</span></div>
-            <div class="pin-cell" data-pin="D7"><span class="pin-meta">IN2 · FL−</span><strong>D7 <small>GPIO13</small></strong><span class="pin-state">LOW</span></div>
-            <div class="pin-cell" data-pin="D6"><span class="pin-meta">IN3 · FR+</span><strong>D6 <small>GPIO12</small></strong><span class="pin-state">LOW</span></div>
-            <div class="pin-cell" data-pin="D5"><span class="pin-meta">IN4 · FR−</span><strong>D5 <small>GPIO14</small></strong><span class="pin-state">LOW</span></div>
+            <div class="pin-cell" data-pin="D8"><span class="pin-meta">IN1 · Left (+)</span><strong>D8 <small>GPIO15</small></strong><span class="pin-state">LOW</span></div>
+            <div class="pin-cell" data-pin="D7"><span class="pin-meta">IN2 · Left (−)</span><strong>D7 <small>GPIO13</small></strong><span class="pin-state">LOW</span></div>
+            <div class="pin-cell" data-pin="D6"><span class="pin-meta">IN3 · Right (+)</span><strong>D6 <small>GPIO12</small></strong><span class="pin-state">LOW</span></div>
+            <div class="pin-cell" data-pin="D5"><span class="pin-meta">IN4 · Right (−)</span><strong>D5 <small>GPIO14</small></strong><span class="pin-state">LOW</span></div>
           </div>
-        </div>
-
-        <div class="pin-block">
-          <div class="pin-block-title">L293D — BACK</div>
-          <div class="pin-grid">
-            <div class="pin-cell" data-pin="D3"><span class="pin-meta">IN1 · RL+</span><strong>D3 <small>GPIO0</small></strong><span class="pin-state">LOW</span></div>
-            <div class="pin-cell" data-pin="D2"><span class="pin-meta">IN2 · RL−</span><strong>D2 <small>GPIO4</small></strong><span class="pin-state">LOW</span></div>
-            <div class="pin-cell" data-pin="D1"><span class="pin-meta">IN3 · RR+</span><strong>D1 <small>GPIO5</small></strong><span class="pin-state">LOW</span></div>
-            <div class="pin-cell" data-pin="D0"><span class="pin-meta">IN4 · RR−</span><strong>D0 <small>GPIO16</small></strong><span class="pin-state">LOW</span></div>
-          </div>
+          <p class="free-pins-note">Free pins for sensors/servo: <code>D0</code> <code>D1</code> <code>D2</code> <code>D3</code> <code>D4</code></p>
         </div>
 
         <div class="sys-grid">
@@ -373,31 +336,17 @@
             <p class="card-note">Test one wheel at a time (runs safely for <strong>1 second</strong>).</p>
             <div class="motor-test-list">
               <div class="motor-row">
-                <div><strong>Front-Left (FL)</strong><small>L293D Front · D8 / D7</small></div>
+                <div><strong>Left Motor (L)</strong><small>L293D · D8 / D7</small></div>
                 <div class="btn-row">
-                  <button type="button" class="btn-secondary btn-sm" data-test="test_fl_fwd">FWD</button>
-                  <button type="button" class="btn-secondary btn-sm" data-test="test_fl_rev">REV</button>
+                  <button type="button" class="btn-secondary btn-sm" data-test="test_l_fwd">FWD</button>
+                  <button type="button" class="btn-secondary btn-sm" data-test="test_l_rev">REV</button>
                 </div>
               </div>
               <div class="motor-row">
-                <div><strong>Front-Right (FR)</strong><small>L293D Front · D6 / D5</small></div>
+                <div><strong>Right Motor (R)</strong><small>L293D · D6 / D5</small></div>
                 <div class="btn-row">
-                  <button type="button" class="btn-secondary btn-sm" data-test="test_fr_fwd">FWD</button>
-                  <button type="button" class="btn-secondary btn-sm" data-test="test_fr_rev">REV</button>
-                </div>
-              </div>
-              <div class="motor-row">
-                <div><strong>Rear-Left (RL)</strong><small>L293D Back · D3 / D2</small></div>
-                <div class="btn-row">
-                  <button type="button" class="btn-secondary btn-sm" data-test="test_rl_fwd">FWD</button>
-                  <button type="button" class="btn-secondary btn-sm" data-test="test_rl_rev">REV</button>
-                </div>
-              </div>
-              <div class="motor-row">
-                <div><strong>Rear-Right (RR)</strong><small>L293D Back · D1 / D0</small></div>
-                <div class="btn-row">
-                  <button type="button" class="btn-secondary btn-sm" data-test="test_rr_fwd">FWD</button>
-                  <button type="button" class="btn-secondary btn-sm" data-test="test_rr_rev">REV</button>
+                  <button type="button" class="btn-secondary btn-sm" data-test="test_r_fwd">FWD</button>
+                  <button type="button" class="btn-secondary btn-sm" data-test="test_r_rev">REV</button>
                 </div>
               </div>
             </div>
@@ -408,20 +357,12 @@
             <p class="card-note">If a wheel spins backward on Forward, flip its switch here — no re-flashing needed.</p>
             <div class="switch-grid">
               <label class="switch-row">
-                <span>Invert Front-Left (FL)</span>
-                <input type="checkbox" id="inv-fl">
+                <span>Invert Left Motor (L)</span>
+                <input type="checkbox" id="inv-l">
               </label>
               <label class="switch-row">
-                <span>Invert Front-Right (FR)</span>
-                <input type="checkbox" id="inv-fr">
-              </label>
-              <label class="switch-row">
-                <span>Invert Rear-Left (RL)</span>
-                <input type="checkbox" id="inv-rl">
-              </label>
-              <label class="switch-row">
-                <span>Invert Rear-Right (RR)</span>
-                <input type="checkbox" id="inv-rr">
+                <span>Invert Right Motor (R)</span>
+                <input type="checkbox" id="inv-r">
               </label>
             </div>
             <div class="form-grid">
@@ -454,34 +395,30 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td>L293D (Front)</td><td>IN1</td><td><code>D8</code></td><td>GPIO15</td><td>Front-Left (+)</td><td>Must stay LOW at boot</td></tr>
-              <tr><td>L293D (Front)</td><td>IN2</td><td><code>D7</code></td><td>GPIO13</td><td>Front-Left (−)</td><td>Safe GPIO</td></tr>
-              <tr><td>L293D (Front)</td><td>IN3</td><td><code>D6</code></td><td>GPIO12</td><td>Front-Right (+)</td><td>Safe GPIO</td></tr>
-              <tr><td>L293D (Front)</td><td>IN4</td><td><code>D5</code></td><td>GPIO14</td><td>Front-Right (−)</td><td>Safe GPIO</td></tr>
-              <tr><td>L293D (Back)</td><td>IN1</td><td><code>D3</code></td><td>GPIO0</td><td>Rear-Left (+)</td><td>Boot/FLASH pin (HIGH at boot)</td></tr>
-              <tr><td>L293D (Back)</td><td>IN2</td><td><code>D2</code></td><td>GPIO4</td><td>Rear-Left (−)</td><td>Safe GPIO</td></tr>
-              <tr><td>L293D (Back)</td><td>IN3</td><td><code>D1</code></td><td>GPIO5</td><td>Rear-Right (+)</td><td>Safe GPIO</td></tr>
-              <tr><td>L293D (Back)</td><td>IN4</td><td><code>D0</code></td><td>GPIO16</td><td>Rear-Right (−)</td><td>No PWM (digital HIGH/LOW only)</td></tr>
+              <tr><td>L293D</td><td>IN1</td><td><code>D8</code></td><td>GPIO15</td><td>Left Motor (+)</td><td>Must stay LOW at boot</td></tr>
+              <tr><td>L293D</td><td>IN2</td><td><code>D7</code></td><td>GPIO13</td><td>Left Motor (−)</td><td>Safe GPIO</td></tr>
+              <tr><td>L293D</td><td>IN3</td><td><code>D6</code></td><td>GPIO12</td><td>Right Motor (+)</td><td>Safe GPIO</td></tr>
+              <tr><td>L293D</td><td>IN4</td><td><code>D5</code></td><td>GPIO14</td><td>Right Motor (−)</td><td>Safe GPIO</td></tr>
             </tbody>
           </table>
         </div>
 
         <div class="callout-grid">
           <div class="callout">
-            <h4>Power & Enable Pins (Both L293D Chips)</h4>
+            <h4>Power & Enable Pins (Single L293D Chip)</h4>
             <ul>
               <li>Tie <strong>EN1,2 (pin 1)</strong> and <strong>EN3,4 (pin 9)</strong> to <strong>5V</strong>.</li>
               <li>Connect <strong>VCC1 (pin 16)</strong> to <strong>5V</strong> logic supply.</li>
-              <li>Connect <strong>VCC2 (pin 8)</strong> to an <strong>external 6V–9V battery</strong> for motors.</li>
+              <li>Connect <strong>VCC2 (pin 8)</strong> to an <strong>external 6V–9V battery</strong> for the 2 motors.</li>
               <li>Tie ALL <strong>GND</strong> pins (pins 4, 5, 12, 13, Battery−, ESP-12E GND) together!</li>
             </ul>
           </div>
           <div class="callout callout-warn">
-            <h4>ESP-12E Boot Safety Tips</h4>
+            <h4>2WD Upgrade Notes & Free Pins</h4>
             <ul>
-              <li>If flashing fails or ESP-12E gets stuck in flash mode, temporarily unplug the <strong>D3 (GPIO0)</strong> jumper while uploading.</li>
+              <li><strong>D3 (GPIO0)</strong>, <strong>D2 (GPIO4)</strong>, <strong>D1 (GPIO5)</strong>, and <strong>D0 (GPIO16)</strong> are now completely free — uploading is easier because <code>D3</code> is no longer wired to a motor driver!</li>
               <li><strong>D8 (GPIO15)</strong> has an onboard pull-down; never add an external pull-up resistor.</li>
-              <li>Firmware uses pure <code>digitalWrite</code> so <strong>D0 (GPIO16)</strong> works reliably without PWM conflicts.</li>
+              <li>Use a free-spinning front <strong>caster wheel</strong> for smooth turns and pivots.</li>
             </ul>
           </div>
         </div>
@@ -490,7 +427,7 @@
   </main>
 
   <footer class="footer">
-    <span>ESP-12E 4WD IoT Rover · MQTT over Secure WebSockets</span>
+    <span>ESP-12E 2WD IoT Rover · MQTT over Secure WebSockets</span>
     <span><a href="esp12e_rover/esp12e_rover.ino">Download ESP-12E Firmware (.ino)</a> · <a href="README.md">Wiring Guide</a></span>
   </footer>
 

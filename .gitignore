@@ -5,3 +5,4 @@ desktop.ini
 *.tmp
 .vscode/
 .idea/
+esp12e_rover/secrets.h

@@ -1,29 +1,24 @@
 /*
-  ESP-12E (NodeMCU) 4WD IoT Rover Controller
-  -----------------------------------------
+  ESP-12E (NodeMCU) 2WD IoT Rover Controller (v2.0.0)
+  --------------------------------------------------
   Hardware:
     - ESP-12E / NodeMCU v2 or v3 (ESP8266)
-    - 2x L293D Dual H-Bridge Motor Drivers
-    - 4x DC Gear Motors
+    - 1x L293D Dual H-Bridge Motor Driver
+    - 2x DC Gear Motors (Left & Right) + 1x Caster Wheel
 
-  Exact Pin Mapping:
-    L293D (FRONT):
-      IN1 -> D8 (GPIO15)  [Front-Left  +]
-      IN2 -> D7 (GPIO13)  [Front-Left  -]
-      IN3 -> D6 (GPIO12)  [Front-Right +]
-      IN4 -> D5 (GPIO14)  [Front-Right -]
+  Exact Pin Mapping (Single L293D):
+    IN1 -> D8 (GPIO15)  [Left  Motor +]  (must stay LOW at boot)
+    IN2 -> D7 (GPIO13)  [Left  Motor -]
+    IN3 -> D6 (GPIO12)  [Right Motor +]
+    IN4 -> D5 (GPIO14)  [Right Motor -]
 
-    L293D (BACK):
-      IN1 -> D3 (GPIO0)   [Rear-Left   +]
-      IN2 -> D2 (GPIO4)   [Rear-Left   -]
-      IN3 -> D1 (GPIO5)   [Rear-Right  +]
-      IN4 -> D0 (GPIO16)  [Rear-Right  -]
+    (D3, D2, D1, D0 are now FREE for ultrasonic/IR/servo sensors!)
 
-    L293D Enable & Power:
-      EN1,2 (pin 1) & EN3,4 (pin 9) on BOTH L293D chips -> 5V (always enabled)
-      VCC1 (pin 16) -> 5V logic
-      VCC2 (pin 8)  -> External motor battery (6V-9V recommended)
-      GND (pins 4,5,12,13) -> Common GND (Battery- AND ESP-12E GND together)
+  L293D Enable & Power:
+    EN1,2 (pin 1) & EN3,4 (pin 9) -> 5V (always enabled)
+    VCC1 (pin 16) -> 5V logic
+    VCC2 (pin 8)  -> External motor battery (6V-9V recommended)
+    GND (pins 4,5,12,13) -> Common GND (Battery- AND ESP-12E GND together)
 
   Libraries required (Arduino IDE -> Library Manager):
     - PubSubClient by Nick O'Leary
@@ -34,21 +29,28 @@
     - Upload Speed: 115200
     - Serial Monitor: 115200 baud
 
-  Hardware Boot Notes:
-    - D8 (GPIO15) must stay LOW during boot.
-    - D3 (GPIO0)  must stay HIGH during boot (FLASH pin). If uploading fails or
-      the board does not boot, temporarily unplug the D3 wire to L293D.
-    - D0 (GPIO16) does NOT support PWM (digitalWrite HIGH/LOW only — handled here).
+  Wi-Fi Credentials:
+    - Put your real Wi-Fi name/password in esp12e_rover/secrets.h (gitignored)
+      OR edit the fallback constants below directly.
 */
 
 #include <ESP8266WiFi.h>
 #include <PubSubClient.h>
 
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+
 // ============================================================
-// 1. USER CONFIGURATION (EDIT THESE TO MATCH YOUR SETUP)
+// 1. USER CONFIGURATION (EDIT THESE OR USE secrets.h)
 // ============================================================
+#ifdef WIFI_SSID_SECRET
+const char* WIFI_SSID     = WIFI_SSID_SECRET;
+const char* WIFI_PASSWORD = WIFI_PASSWORD_SECRET;
+#else
 const char* WIFI_SSID     = "YOUR_WIFI_NAME";      // 2.4 GHz Wi-Fi only
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+#endif
 
 // MQTT broker (must match the GitHub Pages web dashboard)
 const char*    MQTT_BROKER = "broker.emqx.io";
@@ -56,37 +58,22 @@ const uint16_t MQTT_PORT   = 1883;                 // TCP port for ESP-12E
 const char*    MQTT_USER   = "";                   // Leave blank for public broker
 const char*    MQTT_PASS   = "";
 
-// Unique Rover ID — change this to keep your rover private on the public broker.
-// Must match the Rover ID entered in the GitHub Pages dashboard Settings.
+// Unique Rover ID — must match the Rover ID in the GitHub Pages dashboard Settings.
 const char* ROVER_ID = "rover-7e4a9b2c";
 
-// Flip any motor direction to true if that wheel spins backward on "Forward"
-bool invertFL = false;
-bool invertFR = false;
-bool invertRL = false;
-bool invertRR = false;
+// Flip either motor to true if that wheel spins backward on "Forward"
+bool invertL = false;
+bool invertR = false;
 
 // Default timing settings (also adjustable live from the website)
 unsigned long failsafeMs  = 1500;   // Auto-stop timeout in HOLD mode (ms)
 unsigned long telemetryMs = 1000;   // Telemetry publish interval (ms)
 
-const char* FW_VERSION = "1.0.0";
+const char* FW_VERSION = "2.0.0";
 
 // ============================================================
-// 2. PIN DEFINITIONS (NodeMCU / ESP-12E)
+// 2. PIN DEFINITIONS (NodeMCU / ESP-12E — SINGLE L293D)
 // ============================================================
-#ifndef D0
-#define D0 16  // GPIO16 - no PWM
-#endif
-#ifndef D1
-#define D1 5   // GPIO5
-#endif
-#ifndef D2
-#define D2 4   // GPIO4
-#endif
-#ifndef D3
-#define D3 0   // GPIO0  - boot pin (must be HIGH at boot)
-#endif
 #ifndef D5
 #define D5 14  // GPIO14
 #endif
@@ -97,27 +84,17 @@ const char* FW_VERSION = "1.0.0";
 #define D7 13  // GPIO13
 #endif
 #ifndef D8
-#define D8 15  // GPIO15 - boot pin (must be LOW at boot)
+#define D8 15  // GPIO15 - boot pin (must stay LOW at boot)
 #endif
 
-// Front L293D
-const uint8_t FRONT_IN1 = D8;  // Front-Left  +
-const uint8_t FRONT_IN2 = D7;  // Front-Left  -
-const uint8_t FRONT_IN3 = D6;  // Front-Right +
-const uint8_t FRONT_IN4 = D5;  // Front-Right -
+const uint8_t LEFT_IN1  = D8;  // Left  Motor +
+const uint8_t LEFT_IN2  = D7;  // Left  Motor -
+const uint8_t RIGHT_IN3 = D6;  // Right Motor +
+const uint8_t RIGHT_IN4 = D5;  // Right Motor -
 
-// Back L293D
-const uint8_t BACK_IN1  = D3;  // Rear-Left   +
-const uint8_t BACK_IN2  = D2;  // Rear-Left   -
-const uint8_t BACK_IN3  = D1;  // Rear-Right  +
-const uint8_t BACK_IN4  = D0;  // Rear-Right  -
-
-// All 8 motor pins in fixed order for initialization & reporting
-const uint8_t MOTOR_PINS[8] = {
-  FRONT_IN1, FRONT_IN2, FRONT_IN3, FRONT_IN4,
-  BACK_IN1,  BACK_IN2,  BACK_IN3,  BACK_IN4
-};
-uint8_t pinState[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+// All 4 motor control pins in fixed order for initialization & reporting
+const uint8_t MOTOR_PINS[4] = { LEFT_IN1, LEFT_IN2, RIGHT_IN3, RIGHT_IN4 };
+uint8_t pinState[4] = {0, 0, 0, 0};
 
 // ============================================================
 // 3. RUNTIME STATE
@@ -140,17 +117,16 @@ unsigned long cmdCount = 0;
 bool   estopActive  = false;
 
 // Motor directions: -1 (reverse), 0 (stop), +1 (forward)
-int8_t motorFL = 0;
-int8_t motorFR = 0;
-int8_t motorRL = 0;
-int8_t motorRR = 0;
+int8_t motorL = 0;
+int8_t motorR = 0;
 
 unsigned long lastCmdTime       = 0;
 unsigned long lastTelemetryTime = 0;
 unsigned long lastWifiAttempt   = 0;
 unsigned long lastMqttAttempt   = 0;
-unsigned long wifiStartedAt     = 0;
+unsigned long lastWifiLog       = 0;
 bool          wasWifiConnected  = false;
+bool          hasScannedWifi    = false;
 bool          pendingReboot     = false;
 unsigned long rebootAt          = 0;
 
@@ -236,7 +212,7 @@ bool extractJsonBool(const String& json, const char* key, bool& out) {
 }
 
 // ============================================================
-// 5. MOTOR & PIN CONTROL
+// 5. MOTOR & PIN CONTROL (2WD DIFFERENTIAL DRIVE)
 // ============================================================
 void writeMotorPin(uint8_t idx, uint8_t level) {
   pinState[idx] = level ? 1 : 0;
@@ -244,7 +220,7 @@ void writeMotorPin(uint8_t idx, uint8_t level) {
 }
 
 void writeAllLow() {
-  for (uint8_t i = 0; i < 8; i++) {
+  for (uint8_t i = 0; i < 4; i++) {
     writeMotorPin(i, LOW);
   }
 }
@@ -263,36 +239,29 @@ void driveSingleMotor(uint8_t idxA, uint8_t idxB, int8_t dir, bool invert) {
   }
 }
 
-void applyMotors(int8_t fl, int8_t fr, int8_t rl, int8_t rr, const char* stateLabel) {
-  // Brief shoot-through dead-time if any motor reverses polarity directly
+void applyMotors(int8_t leftDir, int8_t rightDir, const char* stateLabel) {
+  // Brief shoot-through dead-time when reversing direction directly
   bool reversing =
-    (motorFL != 0 && fl != 0 && motorFL != fl) ||
-    (motorFR != 0 && fr != 0 && motorFR != fr) ||
-    (motorRL != 0 && rl != 0 && motorRL != rl) ||
-    (motorRR != 0 && rr != 0 && motorRR != rr);
+    (motorL != 0 && leftDir  != 0 && motorL != leftDir) ||
+    (motorR != 0 && rightDir != 0 && motorR != rightDir);
 
   if (reversing) {
     writeAllLow();
     delay(15);
   }
 
-  motorFL = fl;
-  motorFR = fr;
-  motorRL = rl;
-  motorRR = rr;
+  motorL = leftDir;
+  motorR = rightDir;
   currentState = stateLabel;
 
-  // Front L293D: D8/D7 (FL), D6/D5 (FR)
-  driveSingleMotor(0, 1, fl, invertFL);
-  driveSingleMotor(2, 3, fr, invertFR);
-  // Back L293D:  D3/D2 (RL), D1/D0 (RR)
-  driveSingleMotor(4, 5, rl, invertRL);
-  driveSingleMotor(6, 7, rr, invertRR);
+  // Single L293D: D8/D7 (Left), D6/D5 (Right)
+  driveSingleMotor(0, 1, leftDir,  invertL);
+  driveSingleMotor(2, 3, rightDir, invertR);
 }
 
 void stopAllMotors(const char* label = "stop") {
   pulseActive = false;
-  applyMotors(0, 0, 0, 0, label);
+  applyMotors(0, 0, label);
 }
 
 // ============================================================
@@ -325,7 +294,7 @@ void publishOnlineStatus() {
   payload += WiFi.localIP().toString();
   payload += "\",\"fw\":\"";
   payload += FW_VERSION;
-  payload += "\"}";
+  payload += "\",\"wheels\":2}";
   mqtt.publish(topicStatus.c_str(), payload.c_str(), true);  // retained
 }
 
@@ -337,25 +306,23 @@ void publishTelemetry() {
   long rssi    = WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0;
   int  adcRaw  = analogRead(A0);
 
-  char buf[720];
+  char buf[640];
   int len = snprintf(
     buf, sizeof(buf),
-    "{\"online\":true,\"id\":\"%s\",\"fw\":\"%s\","
+    "{\"online\":true,\"wheels\":2,\"id\":\"%s\",\"fw\":\"%s\","
     "\"state\":\"%s\",\"mode\":\"%s\",\"estop\":%s,"
-    "\"motors\":{\"fl\":%d,\"fr\":%d,\"rl\":%d,\"rr\":%d},"
-    "\"pins\":{\"D8\":%u,\"D7\":%u,\"D6\":%u,\"D5\":%u,\"D3\":%u,\"D2\":%u,\"D1\":%u,\"D0\":%u},"
-    "\"invert\":{\"fl\":%s,\"fr\":%s,\"rl\":%s,\"rr\":%s},"
+    "\"motors\":{\"l\":%d,\"r\":%d},"
+    "\"pins\":{\"D8\":%u,\"D7\":%u,\"D6\":%u,\"D5\":%u},"
+    "\"invert\":{\"l\":%s,\"r\":%s},"
     "\"rssi\":%ld,\"ip\":\"%s\",\"ssid\":\"%s\","
     "\"uptime_s\":%lu,\"heap\":%u,\"adc\":%d,"
     "\"failsafe_ms\":%lu,\"telemetry_ms\":%lu,"
     "\"cmd_count\":%lu,\"last_cmd\":\"%s\",\"last_seq\":%ld}",
     ROVER_ID, FW_VERSION,
     currentState.c_str(), driveMode.c_str(), estopActive ? "true" : "false",
-    motorFL, motorFR, motorRL, motorRR,
+    motorL, motorR,
     pinState[0], pinState[1], pinState[2], pinState[3],
-    pinState[4], pinState[5], pinState[6], pinState[7],
-    invertFL ? "true" : "false", invertFR ? "true" : "false",
-    invertRL ? "true" : "false", invertRR ? "true" : "false",
+    invertL ? "true" : "false", invertR ? "true" : "false",
     rssi, ipStr.c_str(), jsonEscape(WiFi.SSID()).c_str(),
     millis() / 1000UL, ESP.getFreeHeap(), adcRaw,
     failsafeMs, telemetryMs,
@@ -376,7 +343,7 @@ bool executeMovement(const String& rawCmd, const String& mode, unsigned long dur
   cmd.toLowerCase();
 
   // Short aliases for convenience
-  if (cmd == "f")  cmd = "forward";
+  if      (cmd == "f")  cmd = "forward";
   else if (cmd == "b")  cmd = "backward";
   else if (cmd == "l")  cmd = "left";
   else if (cmd == "r")  cmd = "right";
@@ -384,8 +351,6 @@ bool executeMovement(const String& rawCmd, const String& mode, unsigned long dur
   else if (cmd == "fr") cmd = "forward_right";
   else if (cmd == "bl") cmd = "backward_left";
   else if (cmd == "br") cmd = "backward_right";
-  else if (cmd == "sl") cmd = "strafe_left";
-  else if (cmd == "sr") cmd = "strafe_right";
   else if (cmd == "s")  cmd = "stop";
 
   if (seq > 0) lastSeq = seq;
@@ -432,27 +397,21 @@ bool executeMovement(const String& rawCmd, const String& mode, unsigned long dur
     return false;
   }
 
-  // Match all directions (FL, FR, RL, RR)
+  // Match all 2WD directions (Left, Right)
   bool matched = true;
-  if      (cmd == "forward")        applyMotors( 1,  1,  1,  1, "forward");
-  else if (cmd == "backward")       applyMotors(-1, -1, -1, -1, "backward");
-  else if (cmd == "left")           applyMotors(-1,  1, -1,  1, "left");
-  else if (cmd == "right")          applyMotors( 1, -1,  1, -1, "right");
-  else if (cmd == "forward_left")   applyMotors( 0,  1,  0,  1, "forward_left");
-  else if (cmd == "forward_right")  applyMotors( 1,  0,  1,  0, "forward_right");
-  else if (cmd == "backward_left")  applyMotors( 0, -1,  0, -1, "backward_left");
-  else if (cmd == "backward_right") applyMotors(-1,  0, -1,  0, "backward_right");
-  else if (cmd == "strafe_left")    applyMotors(-1,  1,  1, -1, "strafe_left");
-  else if (cmd == "strafe_right")   applyMotors( 1, -1, -1,  1, "strafe_right");
+  if      (cmd == "forward")        applyMotors( 1,  1, "forward");
+  else if (cmd == "backward")       applyMotors(-1, -1, "backward");
+  else if (cmd == "left")           applyMotors(-1,  1, "left");
+  else if (cmd == "right")          applyMotors( 1, -1, "right");
+  else if (cmd == "forward_left")   applyMotors( 0,  1, "forward_left");
+  else if (cmd == "forward_right")  applyMotors( 1,  0, "forward_right");
+  else if (cmd == "backward_left")  applyMotors( 0, -1, "backward_left");
+  else if (cmd == "backward_right") applyMotors(-1,  0, "backward_right");
   // Individual wheel tests
-  else if (cmd == "test_fl_fwd")    applyMotors( 1,  0,  0,  0, "test_fl_fwd");
-  else if (cmd == "test_fl_rev")    applyMotors(-1,  0,  0,  0, "test_fl_rev");
-  else if (cmd == "test_fr_fwd")    applyMotors( 0,  1,  0,  0, "test_fr_fwd");
-  else if (cmd == "test_fr_rev")    applyMotors( 0, -1,  0,  0, "test_fr_rev");
-  else if (cmd == "test_rl_fwd")    applyMotors( 0,  0,  1,  0, "test_rl_fwd");
-  else if (cmd == "test_rl_rev")    applyMotors( 0,  0, -1,  0, "test_rl_rev");
-  else if (cmd == "test_rr_fwd")    applyMotors( 0,  0,  0,  1, "test_rr_fwd");
-  else if (cmd == "test_rr_rev")    applyMotors( 0,  0,  0, -1, "test_rr_rev");
+  else if (cmd == "test_l_fwd")     applyMotors( 1,  0, "test_l_fwd");
+  else if (cmd == "test_l_rev")     applyMotors(-1,  0, "test_l_rev");
+  else if (cmd == "test_r_fwd")     applyMotors( 0,  1, "test_r_fwd");
+  else if (cmd == "test_r_rev")     applyMotors( 0, -1, "test_r_rev");
   else matched = false;
 
   if (!matched) {
@@ -478,10 +437,8 @@ void handleConfigMessage(const String& json) {
   long n;
   bool changed = false;
 
-  if (extractJsonBool(json, "invert_fl", b)) { invertFL = b; changed = true; }
-  if (extractJsonBool(json, "invert_fr", b)) { invertFR = b; changed = true; }
-  if (extractJsonBool(json, "invert_rl", b)) { invertRL = b; changed = true; }
-  if (extractJsonBool(json, "invert_rr", b)) { invertRR = b; changed = true; }
+  if (extractJsonBool(json, "invert_l", b)) { invertL = b; changed = true; }
+  if (extractJsonBool(json, "invert_r", b)) { invertR = b; changed = true; }
 
   if (extractJsonLong(json, "failsafe_ms", n)) {
     if (n >= 300 && n <= 30000) { failsafeMs = (unsigned long)n; changed = true; }
@@ -500,7 +457,7 @@ void handleConfigMessage(const String& json) {
 
   if (changed) {
     // Re-apply current motor states immediately so polarity flips take effect live
-    applyMotors(motorFL, motorFR, motorRL, motorRR, currentState.c_str());
+    applyMotors(motorL, motorR, currentState.c_str());
     publishEvent("info", "Configuration updated");
     publishTelemetry();
   }
@@ -543,33 +500,90 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
 // ============================================================
 // 8. WI-FI & MQTT CONNECTION MANAGEMENT (NON-BLOCKING)
 // ============================================================
+const char* wifiStatusName(wl_status_t st) {
+  switch (st) {
+    case WL_IDLE_STATUS:     return "IDLE (starting)";
+    case WL_NO_SSID_AVAIL:   return "NO_SSID_AVAIL (2.4 GHz network not found)";
+    case WL_SCAN_COMPLETED:  return "SCAN_COMPLETED";
+    case WL_CONNECTED:       return "CONNECTED";
+    case WL_CONNECT_FAILED:  return "CONNECT_FAILED (check password or WPA2/WPA3 mode)";
+    case WL_CONNECTION_LOST: return "CONNECTION_LOST";
+    case WL_WRONG_PASSWORD:  return "WRONG_PASSWORD";
+    case WL_DISCONNECTED:    return "DISCONNECTED (connecting/handshaking)";
+    default:                 return "UNKNOWN";
+  }
+}
+
+const char* mqttStateName(int rc) {
+  switch (rc) {
+    case -4: return "CONNECTION_TIMEOUT";
+    case -3: return "CONNECTION_LOST";
+    case -2: return "CONNECT_FAILED (DNS/TCP/internet blocked)";
+    case -1: return "DISCONNECTED";
+    case  1: return "BAD_PROTOCOL";
+    case  2: return "BAD_CLIENT_ID";
+    case  3: return "UNAVAILABLE";
+    case  4: return "BAD_CREDENTIALS";
+    case  5: return "UNAUTHORIZED";
+    default: return "UNKNOWN";
+  }
+}
+
+void scanNearbyWiFi() {
+  Serial.println(F("\nScanning nearby 2.4 GHz Wi-Fi networks..."));
+  int n = WiFi.scanNetworks(false, false);
+  if (n <= 0) {
+    Serial.println(F("No 2.4 GHz networks found (check antenna / router 2.4 GHz band)."));
+  } else {
+    Serial.printf("Found %d 2.4 GHz network(s):\n", n);
+    for (int i = 0; i < n; i++) {
+      Serial.printf("  %d) '%s' | RSSI: %d dBm | Ch: %d\n",
+                    i + 1, WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.channel(i));
+    }
+  }
+  Serial.println();
+}
+
 void startWiFi() {
   WiFi.mode(WIFI_STA);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
   WiFi.setAutoReconnect(true);
   WiFi.persistent(false);
   WiFi.hostname(ROVER_ID);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  wifiStartedAt = millis();
   lastWifiAttempt = millis();
+  lastWifiLog = millis();
   Serial.printf("Connecting to Wi-Fi '%s' ...\n", WIFI_SSID);
 }
 
 void maintainWiFi() {
-  bool connected = (WiFi.status() == WL_CONNECTED);
+  wl_status_t st = WiFi.status();
+  bool connected = (st == WL_CONNECTED);
   if (connected && !wasWifiConnected) {
     wasWifiConnected = true;
+    hasScannedWifi = false;
     Serial.printf("\nWi-Fi connected! IP: %s | RSSI: %d dBm\n",
                   WiFi.localIP().toString().c_str(), WiFi.RSSI());
   } else if (!connected && wasWifiConnected) {
     wasWifiConnected = false;
     stopAllMotors("stop");
-    Serial.println("\nWi-Fi disconnected — motors stopped for safety.");
+    Serial.printf("\nWi-Fi disconnected (%s) — motors stopped for safety.\n", wifiStatusName(st));
+  }
+
+  if (!connected && millis() - lastWifiLog > 4000UL) {
+    lastWifiLog = millis();
+    Serial.printf("Wi-Fi status (%d): %s\n", (int)st, wifiStatusName(st));
   }
 
   if (!connected && millis() - lastWifiAttempt > 15000UL) {
     lastWifiAttempt = millis();
-    Serial.println("Retrying Wi-Fi connection...");
+    if (!hasScannedWifi) {
+      hasScannedWifi = true;
+      scanNearbyWiFi();
+    }
+    Serial.printf("Retrying Wi-Fi '%s'...\n", WIFI_SSID);
     WiFi.disconnect();
+    delay(100);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   }
 }
@@ -609,10 +623,11 @@ void maintainMqtt() {
     mqtt.subscribe(topicCmd.c_str());
     mqtt.subscribe(topicConfig.c_str());
     publishOnlineStatus();
-    publishEvent("info", "ESP-12E connected to MQTT broker");
+    publishEvent("info", "ESP-12E 2WD rover connected to MQTT broker");
     publishTelemetry();
   } else {
-    Serial.printf("failed (rc=%d), retrying in 3s\n", mqtt.state());
+    int rc = mqtt.state();
+    Serial.printf("failed (rc=%d: %s), retrying in 3s\n", rc, mqttStateName(rc));
   }
 }
 
@@ -629,7 +644,7 @@ void handleSerialInput() {
   lower.toLowerCase();
 
   if (lower == "help") {
-    Serial.println(F("Serial commands: f, b, l, r, fl, fr, bl, br, sl, sr, s, estop, clear_estop, status"));
+    Serial.println(F("Serial commands: f, b, l, r, fl, fr, bl, br, s, estop, clear_estop, status"));
     return;
   }
   if (lower == "status") {
@@ -637,9 +652,8 @@ void handleSerialInput() {
                   currentState.c_str(), driveMode.c_str(), estopActive,
                   WiFi.status() == WL_CONNECTED, WiFi.localIP().toString().c_str(),
                   WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0, mqtt.connected());
-    Serial.printf("Pins D8=%u D7=%u D6=%u D5=%u | D3=%u D2=%u D1=%u D0=%u | A0=%d\n",
-                  pinState[0], pinState[1], pinState[2], pinState[3],
-                  pinState[4], pinState[5], pinState[6], pinState[7], analogRead(A0));
+    Serial.printf("Pins D8=%u D7=%u D6=%u D5=%u | A0=%d\n",
+                  pinState[0], pinState[1], pinState[2], pinState[3], analogRead(A0));
     return;
   }
 
@@ -651,8 +665,8 @@ void handleSerialInput() {
 // 10. SETUP & LOOP
 // ============================================================
 void setup() {
-  // Set ALL 8 motor control pins as OUTPUT and force LOW immediately
-  for (uint8_t i = 0; i < 8; i++) {
+  // Set all 4 motor control pins as OUTPUT and force LOW immediately
+  for (uint8_t i = 0; i < 4; i++) {
     pinMode(MOTOR_PINS[i], OUTPUT);
     digitalWrite(MOTOR_PINS[i], LOW);
     pinState[i] = 0;
@@ -662,7 +676,7 @@ void setup() {
   delay(100);
   Serial.println();
   Serial.println(F("=========================================="));
-  Serial.println(F("  ESP-12E 4WD IoT Rover Firmware v1.0.0"));
+  Serial.println(F("  ESP-12E 2WD IoT Rover Firmware v2.0.0"));
   Serial.println(F("=========================================="));
   Serial.printf("Rover ID   : %s\n", ROVER_ID);
   Serial.printf("MQTT Broker: %s:%u\n", MQTT_BROKER, MQTT_PORT);
@@ -681,8 +695,8 @@ void setup() {
 
   mqtt.setServer(MQTT_BROKER, MQTT_PORT);
   mqtt.setCallback(onMqttMessage);
-  mqtt.setBufferSize(768);      // Required for full JSON telemetry payload
-  mqtt.setKeepAlive(15);        // Fast LWT offline detection
+  mqtt.setBufferSize(768);
+  mqtt.setKeepAlive(15);
 
   startWiFi();
 }
